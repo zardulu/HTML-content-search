@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
 import './App.css';
 
 const API_BASE_URL = 'http://localhost:8000';
 
 function App() {
-  const [url, setUrl] = useState('');
-  const [query, setQuery] = useState('');
+  const [url, setUrl] = useState('https://smarter.codes');
+  const [query, setQuery] = useState('AI');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [expandedResults, setExpandedResults] = useState(new Set());
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -22,6 +23,7 @@ function App() {
     setLoading(true);
     setError('');
     setResults([]);
+    setExpandedResults(new Set());
 
     try {
       const response = await axios.post(`${API_BASE_URL}/search`, {
@@ -37,48 +39,108 @@ function App() {
     }
   };
 
-  const truncateContent = (content, maxLength = 300) => {
-    if (content.length <= maxLength) return content;
-    return content.substring(0, maxLength) + '...';
+  const toggleExpanded = async (index) => {
+    const newExpanded = new Set(expandedResults);
+    if (newExpanded.has(index)) {
+      newExpanded.delete(index);
+    } else {
+      newExpanded.add(index);
+    }
+    setExpandedResults(newExpanded);
   };
+
+  const formatHtmlForDisplay = (htmlContext) => {
+    if (!htmlContext) return [];
+    
+    try {
+      // Clean up the HTML and format it nicely
+      let formattedHtml = htmlContext;
+      
+      // Add line breaks after closing tags for better readability
+      formattedHtml = formattedHtml.replace(/></g, '>\n<');
+      
+      // Split into lines and clean up
+      const lines = formattedHtml.split('\n').map(line => line.trim()).filter(line => line);
+      
+      // Add proper indentation
+      let indentLevel = 0;
+      return lines.map(line => {
+        // Decrease indent for closing tags
+        if (line.startsWith('</')) {
+          indentLevel = Math.max(0, indentLevel - 1);
+        }
+        
+        const indentedLine = '  '.repeat(indentLevel) + line;
+        
+        // Increase indent for opening tags (but not self-closing)
+        if (line.startsWith('<') && !line.startsWith('</') && !line.endsWith('/>') && !line.includes('</')) {
+          indentLevel++;
+        }
+        
+        return indentedLine;
+      });
+    } catch (error) {
+      console.error('Error formatting HTML:', error);
+      return [htmlContext]; // Return as-is if formatting fails
+    }
+  };
+
+  const highlightSearchTerms = (htmlLine, searchQuery) => {
+    if (!searchQuery) return htmlLine;
+    
+    const terms = searchQuery.toLowerCase().split(' ');
+    let highlighted = htmlLine;
+    
+    terms.forEach(term => {
+      if (term.length > 2) { // Only highlight terms longer than 2 characters
+        const regex = new RegExp(`(${term})`, 'gi');
+        highlighted = highlighted.replace(regex, '<mark>$1</mark>');
+      }
+    });
+    
+    return highlighted;
+  };
+
+
 
   return (
     <div className="App">
-      <header className="App-header">
-        <h1>HTML Content Search</h1>
-        <p>Search for content within any website using semantic search</p>
-      </header>
+      <div className="container">
+        <header className="header">
+          <h1>Website Content Search</h1>
+          <p>Search through website content with precision</p>
+        </header>
 
-      <main className="App-main">
-        <form onSubmit={handleSubmit} className="search-form">
-          <div className="form-group">
-            <label htmlFor="url">Website URL:</label>
+        <div className="search-section">
+          <div className="url-input-container">
+            <div className="url-icon">🌐</div>
             <input
               type="url"
-              id="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://example.com"
-              required
+              placeholder="https://smarter.codes"
+              className="url-input"
             />
           </div>
 
-          <div className="form-group">
-            <label htmlFor="query">Search Query:</label>
+          <div className="search-input-container">
+            <div className="search-icon">🔍</div>
             <input
               type="text"
-              id="query"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Enter your search terms..."
-              required
+              placeholder="AI"
+              className="search-input"
             />
+            <button 
+              onClick={handleSubmit} 
+              disabled={loading}
+              className="search-button"
+            >
+              Search
+            </button>
           </div>
-
-          <button type="submit" disabled={loading} className="search-button">
-            {loading ? 'Searching...' : 'Search'}
-          </button>
-        </form>
+        </div>
 
         {error && (
           <div className="error-message">
@@ -86,57 +148,100 @@ function App() {
           </div>
         )}
 
+        {loading && (
+          <div className="loading-section">
+            <div className="loading-spinner">
+              <div className="spinner"></div>
+            </div>
+            <p>Analyzing website content...</p>
+          </div>
+        )}
+
         {results.length > 0 && (
           <div className="results-section">
-            <h2>Search Results ({results.length} matches found)</h2>
-            <div className="results-grid">
+            <h2>Search Results</h2>
+            <div className="results-list">
               {results.map((result, index) => (
-                <div key={index} className="result-card">
+                <div key={index} className="result-item">
                   <div className="result-header">
-                    <span className="result-rank">#{index + 1}</span>
-                    <span className="result-score">
-                      Score: {(result.score * 100).toFixed(1)}%
-                    </span>
-                    <span className="token-count">
-                      {result.token_count} tokens
-                    </span>
+                    <div className="result-title">
+                      {result.content.length > 120 ? 
+                        result.content.substring(0, 120) + '...' : 
+                        result.content}
+                    </div>
+                    <div className="match-percentage">
+                      {Math.round(result.score * 100)}% match
+                    </div>
                   </div>
-                  <div className="result-content">
-                    <p>{truncateContent(result.content)}</p>
-                  </div>
-                  {result.content.length > 300 && (
+                  
+
+
+                  <div className="result-actions">
                     <button 
-                      className="expand-button"
-                      onClick={() => {
-                        const card = document.querySelectorAll('.result-card')[index];
-                        const content = card.querySelector('.result-content p');
-                        const button = card.querySelector('.expand-button');
-                        
-                        if (content.textContent.endsWith('...')) {
-                          content.textContent = result.content;
-                          button.textContent = 'Show Less';
-                        } else {
-                          content.textContent = truncateContent(result.content);
-                          button.textContent = 'Show More';
-                        }
-                      }}
+                      className="view-html-button"
+                      onClick={() => toggleExpanded(index)}
                     >
-                      Show More
+                      <span className="dropdown-arrow">
+                        {expandedResults.has(index) ? '▲' : '▼'}
+                      </span>
+                      View HTML
                     </button>
+                  </div>
+
+                  {expandedResults.has(index) && (
+                    <div className="html-preview">
+                      {result.html_context ? (
+                        <div className="html-code">
+                          <div className="html-header">
+                            <span className="html-label">HTML Context</span>
+                            <span className="content-info">{result.token_count} tokens</span>
+                          </div>
+                          <div className="html-content-area">
+                            {formatHtmlForDisplay(result.html_context).map((line, lineIndex) => (
+                              <div key={lineIndex} className="html-line">
+                                <span className="line-number">{lineIndex + 1}</span>
+                                <span 
+                                  className="html-content"
+                                  dangerouslySetInnerHTML={{
+                                    __html: highlightSearchTerms(
+                                      line.replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+                                      query
+                                    )
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="html-code">
+                          <div className="html-header">
+                            <span className="html-label">Generated HTML</span>
+                          </div>
+                          <div className="html-content-area">
+                            <div className="html-line">
+                              <span className="line-number">1</span>
+                              <span className="html-content">&lt;div class="content-match"&gt;</span>
+                            </div>
+                            <div className="html-line">
+                              <span className="line-number">2</span>
+                              <span className="html-content">  &lt;p&gt;{result.content.substring(0, 100)}...&lt;/p&gt;</span>
+                            </div>
+                            <div className="html-line">
+                              <span className="line-number">3</span>
+                              <span className="html-content">&lt;/div&gt;</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}
             </div>
           </div>
         )}
-
-        {loading && (
-          <div className="loading-spinner">
-            <div className="spinner"></div>
-            <p>Fetching and analyzing content...</p>
-          </div>
-        )}
-      </main>
+      </div>
     </div>
   );
 }

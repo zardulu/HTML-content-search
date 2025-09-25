@@ -8,6 +8,8 @@ A single-page application that allows users to input a website URL and search qu
 - **Backend**: FastAPI server with HTML parsing and semantic search
 - **Vector Database**: Weaviate for semantic search and content indexing
 - **Search**: Semantic similarity search using sentence transformers
+- **HTML Viewer**: Interactive HTML content viewer with expandable results
+- **Real-time Search**: Live search results with match percentage scoring
 
 ## Prerequisites
 
@@ -64,10 +66,14 @@ The application will be available at:
 
 ## Usage
 
-1. Enter a website URL in the first input field
-2. Enter your search query in the second input field
+1. Enter a website URL in the first input field (e.g., https://smarter.codes)
+2. Enter your search query in the second input field (e.g., "AI")
 3. Click "Search" to get the top 10 most relevant content chunks
-4. Results will display with relevance scores and content previews
+4. Results will display with:
+   - Content preview and match percentage
+   - Path information showing where the content was found
+   - "View HTML" button to expand and see raw HTML content
+   - Navigation controls for browsing through HTML sections
 
 ## Architecture
 
@@ -82,3 +88,6 @@ The application will be available at:
 - `POST /search`: Main search endpoint
   - Body: `{"url": "string", "query": "string"}`
   - Returns: Top 10 matching content chunks with scores
+- `GET /fetch-html`: Fetch raw HTML content
+  - Query: `url` parameter
+  - Returns: Raw HTML content for viewing
